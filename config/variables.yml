@@ -1,0 +1,36 @@
+# Source configuration for the ingestion job.
+# BCRA monetary variables are resolved BY NAME against the v4.0 catalog
+# (GET /estadisticas/v4.0/monetarias). `match` terms must all appear in the
+# variable description (case- and accent-insensitive); `exclude` terms must not.
+# Pin an `id:` to skip name resolution if the catalog wording changes.
+
+default_start: "2024-01-01"
+
+bcra_cambiarias:
+  lookback_days: 3          # re-read recent days to catch late publications
+  currencies: [USD, EUR, BRL]
+
+bcra_monetarias:
+  lookback_days: 7          # reserves are provisional and get revised
+  variables:
+    - key: reserves
+      id: 1
+      match: ["reservas internacionales"]
+      exclude: ["variaci"]
+    - key: monetary_base
+      id: 15
+      match: ["base monetaria"]
+      exclude: ["variaci", "promedio", "%"]
+    - key: policy_rate
+      id: 160                   # Tasa de política monetaria, % nominal anual
+      match: ["tasa de pol", "monetaria"]
+      exclude: ["efectiva"]
+    - key: a3500
+      id: 5                     # Tipo de cambio mayorista de referencia (Com. A 3500)
+      match: ["3500"]
+      exclude: []
+
+datos_gob:
+  series:
+    - key: ipc_nacional
+      id: "148.3_INIVELNAL_DICI_M_26"   # IPC nivel general nacional, base dic-2016 (INDEC)

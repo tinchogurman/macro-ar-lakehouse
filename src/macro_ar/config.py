@@ -1,0 +1,81 @@
+"""Load `config/variables.yml` (packaged in the wheel, or from the repo in dev)."""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from datetime import date
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+
+@dataclass(frozen=True)
+class VariableSpec:
+    key: str
+    match: tuple[str, ...] = ()
+    exclude: tuple[str, ...] = ()
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class SeriesSpec:
+    key: str
+    id: str
+
+
+@dataclass(frozen=True)
+class Config:
+    default_start: date
+    currencies: tuple[str, ...]
+    fx_lookback_days: int
+    variables: tuple[VariableSpec, ...]
+    monetary_lookback_days: int
+    datos_series: tuple[SeriesSpec, ...] = field(default_factory=tuple)
+
+
+def _read_raw(path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
+    if path is None:
+        path = os.environ.get("MACRO_AR_CONFIG")
+    if path:
+        return yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    packaged = resources.files("macro_ar").joinpath("config/variables.yml")
+    if packaged.is_file():
+        return yaml.safe_load(packaged.read_text(encoding="utf-8"))
+    repo_file = Path(__file__).resolve().parents[2] / "config" / "variables.yml"
+    return yaml.safe_load(repo_file.read_text(encoding="utf-8"))
+
+
+def parse_config(raw: dict[str, Any]) -> Config:
+    camb = raw.get("bcra_cambiarias", {})
+    mon = raw.get("bcra_monetarias", {})
+    datos = raw.get("datos_gob", {})
+    variables = tuple(
+        VariableSpec(
+            key=v["key"],
+            match=tuple(v.get("match") or ()),
+            exclude=tuple(v.get("exclude") or ()),
+            id=int(v["id"]) if v.get("id") is not None else None,
+        )
+        for v in mon.get("variables", [])
+    )
+    keys = [v.key for v in variables]
+    if len(keys) != len(set(keys)):
+        raise ValueError(f"Duplicate variable keys in config: {keys}")
+    for v in variables:
+        if v.id is None and not v.match:
+            raise ValueError(f"Variable '{v.key}' needs either `id` or `match` terms")
+    return Config(
+        default_start=date.fromisoformat(str(raw.get("default_start", "2024-01-01"))),
+        currencies=tuple(c.upper() for c in camb.get("currencies", ["USD"])),
+        fx_lookback_days=int(camb.get("lookback_days", 0)),
+        variables=variables,
+        monetary_lookback_days=int(mon.get("lookback_days", 0)),
+        datos_series=tuple(SeriesSpec(key=s["key"], id=s["id"]) for s in datos.get("series", [])),
+    )
+
+
+def load_config(path: str | os.PathLike[str] | None = None) -> Config:
+    return parse_config(_read_raw(path))
