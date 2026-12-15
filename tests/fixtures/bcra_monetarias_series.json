@@ -1,0 +1,1 @@
+{"status":200,"metadata":{"resultset":{"count":3,"offset":0,"limit":3000}},"results":[{"idVariable":1,"detalle":[{"fecha":"2024-01-04","valor":23083.0},{"fecha":"2024-01-03","valor":23095.0},{"fecha":"2024-01-02","valor":23110.0}]}]}
