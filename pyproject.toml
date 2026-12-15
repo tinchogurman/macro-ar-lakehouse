@@ -1,0 +1,54 @@
+[project]
+name = "macro_ar"
+version = "0.1.0"
+description = "Argentine macroeconomic monitor on Databricks (BCRA + INDEC via datos.gob.ar)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "requests>=2.31",
+    "urllib3>=2.0",
+    "certifi>=2024.2.2",
+    "pyyaml>=6.0",
+    "tzdata>=2024.1",
+]
+
+[project.scripts]
+ingest = "macro_ar.ingest.main:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/macro_ar"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"config/variables.yml" = "macro_ar/config/variables.yml"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+extend-exclude = ["dist", ".databricks"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# `spark` is injected as a global by Lakeflow Declarative Pipelines.
+"src/pipelines/**/*.py" = ["F821"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["macro_ar"]
+known-local-folder = ["conftest"]
