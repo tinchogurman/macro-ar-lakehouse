@@ -1,0 +1,9 @@
+resources:
+  dashboards:
+    macro_ar_dashboard:
+      display_name: Argentina Macro Monitor
+      file_path: ../dashboards/macro_ar.lvdash.json
+      warehouse_id: ${var.warehouse_id}
+      # Dataset queries use unqualified table names; these set their default location.
+      dataset_catalog: ${var.catalog}
+      dataset_schema: ${resources.schemas.macro_ar.name}

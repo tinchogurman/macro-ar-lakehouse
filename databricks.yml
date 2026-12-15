@@ -1,0 +1,37 @@
+bundle:
+  name: macro-ar-lakehouse
+
+include:
+  - resources/*.yml
+
+artifacts:
+  macro_ar_wheel:
+    type: whl
+    path: .
+    build: uv build --wheel
+
+variables:
+  catalog:
+    description: Unity Catalog catalog (Free Edition default is `workspace`)
+    default: workspace
+  schema:
+    description: Schema for all project tables and the raw Volume
+    default: macro_ar
+  warehouse_id:
+    description: SQL warehouse used by the AI/BI dashboard
+    lookup:
+      warehouse: Serverless Starter Warehouse
+
+targets:
+  dev:
+    default: true
+    mode: development
+    # Development mode prefixes resource names (e.g. schema -> dev_<user>_macro_ar)
+    # and pauses schedules. Use `databricks bundle summary -t dev` to see real names.
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Users/${workspace.current_user.userName}/.bundle/${bundle.name}/${bundle.target}
+    run_as:
+      user_name: ${workspace.current_user.userName}

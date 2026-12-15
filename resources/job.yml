@@ -1,0 +1,46 @@
+resources:
+  jobs:
+    macro_ar_daily:
+      name: macro-ar-daily
+      description: Ingest BCRA + datos.gob.ar into the raw Volume, then refresh the pipeline.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 10 * * ?"
+        timezone_id: America/Argentina/Buenos_Aires
+        pause_status: PAUSED
+      parameters:
+        - name: backfill_from
+          default: ""
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - ../dist/*.whl
+      tasks:
+        - task_key: ingest
+          environment_key: default
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          python_wheel_task:
+            package_name: macro_ar
+            entry_point: ingest
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${resources.schemas.macro_ar.name}
+              - --volume
+              - ${resources.volumes.raw.name}
+              - --backfill-from
+              - "{{job.parameters.backfill_from}}"
+              - --job-run-id
+              - "{{job.run_id}}"
+
+        - task_key: refresh_pipeline
+          depends_on:
+            - task_key: ingest
+          run_if: ALL_DONE   # publish whatever landed even if one source failed
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.macro_ar_pipeline.id}
+            full_refresh: false

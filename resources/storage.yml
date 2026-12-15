@@ -1,0 +1,14 @@
+resources:
+  schemas:
+    macro_ar:
+      catalog_name: ${var.catalog}
+      name: ${var.schema}
+      comment: Argentine macro monitor (BCRA + INDEC) - bronze/silver/gold + ops tables
+
+  volumes:
+    raw:
+      catalog_name: ${var.catalog}
+      schema_name: ${resources.schemas.macro_ar.name}
+      name: raw
+      volume_type: MANAGED
+      comment: Raw API responses, /{source}/ingest_date=YYYY-MM-DD/*.json

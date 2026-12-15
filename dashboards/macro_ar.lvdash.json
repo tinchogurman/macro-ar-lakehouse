@@ -1,0 +1,471 @@
+{
+  "datasets": [
+    {
+      "name": "fx",
+      "displayName": "FX daily",
+      "queryLines": [
+        "SELECT date, currency_code, fx_ars FROM fx_daily"
+      ]
+    },
+    {
+      "name": "kpi",
+      "displayName": "Latest KPIs",
+      "queryLines": [
+        "SELECT\n",
+        "  (SELECT max_by(fx_ars, date) FROM fx_daily WHERE currency_code = 'USD') AS usd_last,\n",
+        "  (SELECT max_by(inflation_mom, month) * 100 FROM macro_monthly WHERE inflation_mom IS NOT NULL) AS inflation_mom_last,\n",
+        "  (SELECT max_by(inflation_yoy, month) * 100 FROM macro_monthly WHERE inflation_yoy IS NOT NULL) AS inflation_yoy_last,\n",
+        "  (SELECT max_by(value, date) FROM bcra_variables_daily WHERE variable_key = 'reserves') AS reserves_last"
+      ]
+    },
+    {
+      "name": "infl_vs_fx",
+      "displayName": "Inflation vs FX change (monthly)",
+      "queryLines": [
+        "SELECT month, 'Inflation m/m (IPC)' AS metric, inflation_mom * 100 AS pct\n",
+        "FROM macro_monthly WHERE inflation_mom IS NOT NULL\n",
+        "UNION ALL\n",
+        "SELECT month, 'USD change m/m (end of month)' AS metric, fx_change_mom * 100 AS pct\n",
+        "FROM macro_monthly WHERE fx_change_mom IS NOT NULL"
+      ]
+    },
+    {
+      "name": "real_fx",
+      "displayName": "Real FX index",
+      "queryLines": [
+        "SELECT month, real_fx_index FROM macro_monthly WHERE real_fx_index IS NOT NULL"
+      ]
+    },
+    {
+      "name": "reserves",
+      "displayName": "BCRA reserves",
+      "queryLines": [
+        "SELECT date, value AS reserves_musd FROM bcra_variables_daily WHERE variable_key = 'reserves'"
+      ]
+    }
+  ],
+  "pages": [
+    {
+      "name": "overview",
+      "displayName": "Overview",
+      "pageType": "PAGE_TYPE_CANVAS",
+      "layout": [
+        {
+          "widget": {
+            "name": "title",
+            "multilineTextboxSpec": {
+              "lines": [
+                "## Argentina Macro Monitor\n",
+                "BCRA official FX & monetary variables, INDEC CPI. Source tables: `fx_daily`, `macro_monthly`, `bcra_variables_daily`."
+              ]
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 0,
+            "width": 6,
+            "height": 2
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_usd",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "usd_last",
+                      "expression": "`usd_last`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "usd_last",
+                  "displayName": "USD official (ARS)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "USD official (ARS)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_infl_mom",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "inflation_mom_last",
+                      "expression": "`inflation_mom_last`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "inflation_mom_last",
+                  "displayName": "Inflation m/m (%)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Inflation m/m (%)"
+              }
+            }
+          },
+          "position": {
+            "x": 2,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_infl_yoy",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "inflation_yoy_last",
+                      "expression": "`inflation_yoy_last`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "inflation_yoy_last",
+                  "displayName": "Inflation y/y (%)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Inflation y/y (%)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 2,
+            "width": 1,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "kpi_reserves",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "kpi",
+                  "fields": [
+                    {
+                      "name": "reserves_last",
+                      "expression": "`reserves_last`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": {
+                  "fieldName": "reserves_last",
+                  "displayName": "Reserves (USD M)"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Reserves (USD M)"
+              }
+            }
+          },
+          "position": {
+            "x": 4,
+            "y": 2,
+            "width": 2,
+            "height": 3
+          }
+        },
+        {
+          "widget": {
+            "name": "fx_trend",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "fx",
+                  "fields": [
+                    {
+                      "name": "date",
+                      "expression": "`date`"
+                    },
+                    {
+                      "name": "fx_ars",
+                      "expression": "`fx_ars`"
+                    },
+                    {
+                      "name": "currency_code",
+                      "expression": "`currency_code`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "fx_ars",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "ARS"
+                },
+                "color": {
+                  "fieldName": "currency_code",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "currency_code"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Official FX: ARS per unit"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 5,
+            "width": 6,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "infl_vs_fx",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "infl_vs_fx",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "pct",
+                      "expression": "`pct`"
+                    },
+                    {
+                      "name": "metric",
+                      "expression": "`metric`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "pct",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "%"
+                },
+                "color": {
+                  "fieldName": "metric",
+                  "scale": {
+                    "type": "categorical"
+                  },
+                  "displayName": "metric"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Monthly inflation vs USD change (%)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "real_fx",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "real_fx",
+                  "fields": [
+                    {
+                      "name": "month",
+                      "expression": "`month`"
+                    },
+                    {
+                      "name": "real_fx_index",
+                      "expression": "`real_fx_index`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "month",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Month"
+                },
+                "y": {
+                  "fieldName": "real_fx_index",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "Index"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Real FX index (USD / IPC, first month = 100)"
+              }
+            }
+          },
+          "position": {
+            "x": 3,
+            "y": 12,
+            "width": 3,
+            "height": 7
+          }
+        },
+        {
+          "widget": {
+            "name": "reserves",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "reserves",
+                  "fields": [
+                    {
+                      "name": "date",
+                      "expression": "`date`"
+                    },
+                    {
+                      "name": "reserves_musd",
+                      "expression": "`reserves_musd`"
+                    }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "line",
+              "encodings": {
+                "x": {
+                  "fieldName": "date",
+                  "scale": {
+                    "type": "temporal"
+                  },
+                  "displayName": "Date"
+                },
+                "y": {
+                  "fieldName": "reserves_musd",
+                  "scale": {
+                    "type": "quantitative"
+                  },
+                  "displayName": "USD M"
+                }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "BCRA gross reserves (USD M)"
+              }
+            }
+          },
+          "position": {
+            "x": 0,
+            "y": 19,
+            "width": 6,
+            "height": 6
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+resources:
+  pipelines:
+    macro_ar_pipeline:
+      name: macro-ar-pipeline
+      catalog: ${var.catalog}
+      schema: ${resources.schemas.macro_ar.name}
+      serverless: true
+      continuous: false
+      photon: true
+      channel: CURRENT
+      root_path: ../src/pipelines
+      libraries:
+        - glob:
+            include: ../src/pipelines/transformations/**
+      configuration:
+        macro_ar.raw_path: /Volumes/${var.catalog}/${resources.schemas.macro_ar.name}/${resources.volumes.raw.name}
