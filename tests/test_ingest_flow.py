@@ -35,6 +35,8 @@ class FakeMonetarias:
         self.calls.append((vid, start, end))
         if vid == 1:
             yield {"url": "s1"}, load("bcra_monetarias_series.json")
+        if vid == 27:
+            yield {"url": "s27"}, load("bcra_monetarias_inflation.json")
 
 
 class FakeDatos:
@@ -48,10 +50,16 @@ class BrokenDatos:
         yield  # pragma: no cover
 
 
-def _run(tmp_path, datos=None, backfill=None, today=date(2024, 1, 5)):
+class BrokenMonetarias(FakeMonetarias):
+    def catalog_pages(self):
+        raise RuntimeError("BCRA down")
+        yield  # pragma: no cover
+
+
+def _run(tmp_path, datos=None, backfill=None, today=date(2024, 1, 5), mon=None):
     state = LocalStateStore(tmp_path / "state.json")
     lander = Lander(tmp_path / "raw", "abcdef1234", clock=lambda: datetime(2024, 1, 5, 12, 0, 0))
-    camb, mon = FakeCambiarias(), FakeMonetarias()
+    camb, mon = FakeCambiarias(), mon or FakeMonetarias()
     clients = main.Clients(cambiarias=camb, monetarias=mon, datos=datos or FakeDatos())
     results = main.run_ingestion(
         load_config(),
@@ -155,3 +163,27 @@ def test_failure_is_logged_and_isolated(tmp_path):
     runs = json.loads((tmp_path / "state.json").read_text())["runs"]
     assert len(runs) == len(results)
     assert state.get_watermark("bcra_cambiarias", "USD") == date(2024, 1, 4)
+
+
+def test_monthly_variable_uses_own_lookback_and_gets_month_end_value(tmp_path):
+    # Watermark at Nov 30 (month end); next run must still fetch the Dec 31 value.
+    state = LocalStateStore(tmp_path / "state.json")
+    state.set_watermark("bcra_monetarias", "inflation_mom", date(2023, 11, 30))
+    results, state, _, mon = _run(tmp_path)
+    call = next(c for c in mon.calls if c[0] == 27)
+    assert call[1] == date(2023, 11, 30) + timedelta(days=1 - 62)  # per-variable lookback
+    assert call[2] == date(2023, 12, 31)  # capped at the catalog's last reported date
+    infl = next(r for r in results if r.series_key == "inflation_mom")
+    assert infl.status == "SUCCESS" and infl.max_date == date(2023, 12, 31)
+    assert state.get_watermark("bcra_monetarias", "inflation_mom") == date(2023, 12, 31)
+
+
+def test_non_critical_failure_does_not_fail_the_run(tmp_path):
+    results, _, _, _ = _run(tmp_path, datos=BrokenDatos())
+    assert any(r.status == "FAILED" for r in results)  # still logged in ops_run_log
+    assert main.blocking_failures(load_config(), results) == []
+
+
+def test_critical_failure_fails_the_run(tmp_path):
+    results, _, _, _ = _run(tmp_path, mon=BrokenMonetarias())
+    assert main.blocking_failures(load_config(), results) == ["bcra_monetarias/_catalog"]

@@ -27,7 +27,15 @@ def test_session_verifies_tls_and_retries():
     assert s.verify  # never False
     retry = s.get_adapter("https://api.bcra.gob.ar").max_retries
     assert retry.total == 3
-    assert 429 in retry.status_forcelist
+    assert retry.connect == 3 and retry.read == 3  # timeouts / dropped connections
+
+
+def test_retries_only_server_errors_not_4xx():
+    retry = http.build_session().get_adapter("https://apis.datos.gob.ar").max_retries
+    assert retry.is_retry("GET", 503)
+    assert not retry.is_retry("GET", 403)  # e.g. Cloudflare challenge: fail fast
+    assert not retry.is_retry("GET", 404)
+    assert all(code >= 500 for code in retry.status_forcelist)
 
 
 def test_get_json_raises_on_http_error():
@@ -45,3 +53,19 @@ def test_config_validation():
         parse_config({"bcra_monetarias": {"variables": [{"key": "a"}]}})
     cfg = parse_config({"bcra_cambiarias": {"currencies": ["usd"]}})
     assert cfg.currencies == ("USD",)
+
+
+def test_variable_lookback_and_critical_flags():
+    cfg = parse_config(
+        {
+            "bcra_monetarias": {
+                "lookback_days": 7,
+                "variables": [{"key": "a", "id": 1}, {"key": "m", "id": 27, "lookback_days": 62}],
+            },
+            "datos_gob": {"critical": False},
+        }
+    )
+    assert cfg.variable_lookback("a") == 7
+    assert cfg.variable_lookback("m") == 62
+    assert cfg.is_critical("bcra_monetarias") is True
+    assert cfg.is_critical("datos_gob") is False

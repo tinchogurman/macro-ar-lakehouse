@@ -14,7 +14,7 @@ def catalog():
 
 
 def test_parse_variables(catalog):
-    assert len(catalog) == 6
+    assert len(catalog) == 8
     reserves = next(v for v in catalog if v.id == 1)
     assert reserves.periodicity == "D"
     assert reserves.last_date == date(2024, 1, 4)
@@ -32,7 +32,10 @@ def test_resolve_with_repo_config(catalog):
         "monetary_base": 15,
         "policy_rate": 160,
         "a3500": 5,
+        "inflation_mom": 27,
+        "inflation_yoy": 28,
     }
+    assert next(v for v in catalog if v.id == 27).periodicity == "M"
 
 
 def test_resolve_pinned_id_and_errors(catalog):
@@ -72,3 +75,9 @@ def test_catalog_pages_single_page():
     session = FakeSession([load("bcra_monetarias_catalog.json")])
     pages = list(bm.MonetariasClient(session=session).catalog_pages())
     assert len(pages) == 1
+
+
+def test_parse_monthly_series_keeps_month_end_dates_and_percent_values():
+    rows = bm.parse_series(load("bcra_monetarias_inflation.json"))
+    assert [r["date"] for r in rows] == [date(2023, 12, 31), date(2023, 11, 30), date(2023, 10, 31)]
+    assert rows[0] == {"variable_id": 27, "date": date(2023, 12, 31), "value": 25.5}  # percent
