@@ -18,6 +18,7 @@ class VariableSpec:
     match: tuple[str, ...] = ()
     exclude: tuple[str, ...] = ()
     id: int | None = None
+    lookback_days: int | None = None  # overrides the block default when set
 
 
 @dataclass(frozen=True)
@@ -34,6 +35,18 @@ class Config:
     variables: tuple[VariableSpec, ...]
     monetary_lookback_days: int
     datos_series: tuple[SeriesSpec, ...] = field(default_factory=tuple)
+    # Config block name -> critical flag. Failures of non-critical sources are
+    # logged but don't fail the ingestion task.
+    critical: dict[str, bool] = field(default_factory=dict)
+
+    def variable_lookback(self, key: str) -> int:
+        spec = next((v for v in self.variables if v.key == key), None)
+        if spec is not None and spec.lookback_days is not None:
+            return spec.lookback_days
+        return self.monetary_lookback_days
+
+    def is_critical(self, block: str) -> bool:
+        return self.critical.get(block, True)
 
 
 def _read_raw(path: str | os.PathLike[str] | None = None) -> dict[str, Any]:
@@ -58,6 +71,7 @@ def parse_config(raw: dict[str, Any]) -> Config:
             match=tuple(v.get("match") or ()),
             exclude=tuple(v.get("exclude") or ()),
             id=int(v["id"]) if v.get("id") is not None else None,
+            lookback_days=(int(v["lookback_days"]) if v.get("lookback_days") is not None else None),
         )
         for v in mon.get("variables", [])
     )
@@ -74,6 +88,11 @@ def parse_config(raw: dict[str, Any]) -> Config:
         variables=variables,
         monetary_lookback_days=int(mon.get("lookback_days", 0)),
         datos_series=tuple(SeriesSpec(key=s["key"], id=s["id"]) for s in datos.get("series", [])),
+        critical={
+            "bcra_cambiarias": bool(camb.get("critical", True)),
+            "bcra_monetarias": bool(mon.get("critical", True)),
+            "datos_gob": bool(datos.get("critical", False)),
+        },
     )
 
 
