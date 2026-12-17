@@ -25,7 +25,9 @@ log = logging.getLogger(__name__)
 
 CERTS_DIR = Path(__file__).parent / "certs"
 USER_AGENT = "macro-ar-lakehouse/0.1 (portfolio project; python-requests)"
-RETRY_STATUSES = (429, 500, 502, 503, 504)
+# Retry only transient server errors (plus connect/read timeouts, see build_session).
+# 4xx (e.g. a Cloudflare 403 challenge) won't fix itself on retry, so fail fast.
+RETRY_STATUSES = (500, 502, 503, 504)
 
 
 class ApiError(RuntimeError):

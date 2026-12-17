@@ -30,6 +30,13 @@ SRC_CURRENCIES = "bcra_divisas"
 SRC_MONETARY = "bcra_monetarias"
 SRC_IPC = "datos_gob_ipc"
 ALL_SOURCES = (SRC_CURRENCIES, SRC_FX, SRC_MONETARY, SRC_IPC)
+# Ingestion source -> config block that holds its `critical` flag.
+SOURCE_BLOCK = {
+    SRC_CURRENCIES: "bcra_cambiarias",
+    SRC_FX: "bcra_cambiarias",
+    SRC_MONETARY: "bcra_monetarias",
+    SRC_IPC: "datos_gob",
+}
 
 Page = tuple[dict[str, Any], dict[str, Any]]
 
@@ -188,7 +195,7 @@ def run_ingestion(
                 state.get_watermark(SRC_MONETARY, key),
                 backfill_from,
                 cfg.default_start,
-                cfg.monetary_lookback_days,
+                cfg.variable_lookback(key),
             )
             end = min(today, var.last_date) if var.last_date else today
             if var.last_date and start > var.last_date:
@@ -223,6 +230,15 @@ def run_ingestion(
                 )
             )
     return results
+
+
+def blocking_failures(cfg: Config, results: Iterable[RunResult]) -> list[str]:
+    """Failed series whose source is critical (these must fail the task)."""
+    return [
+        f"{r.source}/{r.series_key}"
+        for r in results
+        if r.status == "FAILED" and cfg.is_critical(SOURCE_BLOCK.get(r.source, r.source))
+    ]
 
 
 def _parse_date(value: str | None) -> date | None:
@@ -282,12 +298,16 @@ def main(argv: list[str] | None = None) -> int:
         sources=sources,
     )
     failed = [f"{r.source}/{r.series_key}" for r in results if r.status == "FAILED"]
+    blocking = blocking_failures(cfg, results)
     total = sum(r.rows for r in results)
     log.info("run %s done: %d series, %d rows, %d failed", run_id, len(results), total, len(failed))
-    if failed:
+    tolerated = sorted(set(failed) - set(blocking))
+    if tolerated:
+        log.warning("Non-critical sources failed (logged, task not failed): %s", tolerated)
+    if blocking:
         # python_wheel_task ignores return values: raise so the task is marked FAILED.
         # Successful series were already landed; the pipeline task runs with run_if=ALL_DONE.
-        raise SystemExit(f"Failed series: {', '.join(failed)}")
+        raise SystemExit(f"Failed critical series: {', '.join(blocking)}")
     return 0
 
 
