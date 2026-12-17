@@ -67,7 +67,8 @@ Decisions taken without asking, with the reasoning. Newest at the bottom.
 20. Ingestion runs as a **python_wheel_task** on a serverless environment (`environment_version: "4"`).
     The wheel is built by bundle artifacts with `uv build --wheel`. `config/variables.yml` is
     force-included in the wheel.
-21. Schedule `0 0 10 * * ?` America/Argentina/Buenos_Aires, `PAUSED` in every target.
+21. Schedule `0 0 18 ? * MON-FRI` America/Argentina/Buenos_Aires (BCRA publishes the day's quote
+    between 16:00 and 18:00). Enabled; development mode pauses it in `dev`.
 22. The dashboard uses unqualified table names and the bundle's `dataset_catalog`/`dataset_schema`,
     so the same JSON works in dev and prod. It is generated from `scripts/build_dashboard.py`.
     The warehouse is looked up by name ("Serverless Starter Warehouse", the Free Edition default).
@@ -83,3 +84,25 @@ Decisions taken without asking, with the reasoning. Newest at the bottom.
       not recordings. Replace them with real truncated responses after the first run if you want.
     - `bundle validate/deploy` and the backfill run were **not executed by me**. See the README
       commands, or the summary I gave you.
+
+## Inflation source change (Dec 2026)
+25. **datos.gob.ar is blocked from Databricks**: since 2026-12-16 it answers HTTP 403 with a
+    Cloudflare "Just a moment..." challenge to serverless IPs (it still works from a home PC).
+    We don't try to bypass it (no fake browser user-agent).
+26. **Inflation now comes from BCRA** Estadísticas Monetarias v4.0: id 27 (m/m %) and id 28
+    (y/y %), percent values dated at month end. They match INDEC (Sep-2026: 1.9% vs 1.93%).
+    In `macro_monthly` they are divided by 100 and mapped to the first day of the month; the
+    IPC-derived values are a fallback (`inflation_source` says which one was used).
+27. **Monthly series in the daily ingestion**: month-end dates work with the watermark
+    (the next value is always after it). They use a per-variable `lookback_days: 62` so a
+    revision of the previous month is re-read. `bcra_variables_daily` excludes them.
+28. **real_fx_index no longer needs the IPC index**: a `price_index` chains monthly inflation
+    (exp of cumulative sum of ln(1 + m/m)), first month = 100. Months without inflation yet
+    (current month) get null price/real index instead of a stale level. `ipc_index` stays as
+    an optional column.
+29. **Critical vs non-critical sources** (`critical:` per config block). BCRA blocks are
+    critical; `datos_gob` is not. Non-critical failures are logged in `ops_run_log` but the
+    task exits 0, so Databricks doesn't retry the whole ingestion (that caused 3 attempts x
+    9 series on 2026-12-16).
+30. **HTTP retries only on 5xx and connect/read timeouts**. 429 was dropped too: the APIs we
+    use don't rate-limit at our volume; add it back with `Retry-After` if that changes.

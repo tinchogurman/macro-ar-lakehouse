@@ -48,8 +48,8 @@ flowchart LR
 | Source | Endpoint(s) | What we take |
 |---|---|---|
 | [BCRA Estadísticas Cambiarias v1.0](https://www.bcra.gob.ar/apis-banco-central/) ([manual](https://www.bcra.gob.ar/archivos/Catalogo/Content/files/pdf/estadisticascambiarias-v1.pdf)) | `/Maestros/Divisas`, `/Cotizaciones/{moneda}` | Daily official quotes for USD, EUR, BRL + currency master |
-| [BCRA Estadísticas Monetarias v4.0](https://www.bcra.gob.ar/apis-banco-central/) ([manual](https://www.bcra.gob.ar/archivos/Catalogo/Content/files/pdf/principales-variables-v4.pdf)) | `/monetarias`, `/monetarias/{id}` | Configurable variables, resolved **by name** from the catalog |
-| [datos.gob.ar Series de Tiempo](https://apis.datos.gob.ar/series/api/series/) | `?ids=148.3_INIVELNAL_DICI_M_26` | IPC nivel general nacional (INDEC, Dec-2016 = 100) |
+| [BCRA Estadísticas Monetarias v4.0](https://www.bcra.gob.ar/apis-banco-central/) ([manual](https://www.bcra.gob.ar/archivos/Catalogo/Content/files/pdf/principales-variables-v4.pdf)) | `/monetarias`, `/monetarias/{id}` | Configurable variables (pinned ids or resolved by name) incl. **monthly CPI inflation** (ids 27 m/m, 28 y/y; percent, dated at month end) |
+| [datos.gob.ar Series de Tiempo](https://apis.datos.gob.ar/series/api/series/) | `?ids=148.3_INIVELNAL_DICI_M_26` | IPC nivel general nacional (INDEC, Dec-2016 = 100). **Optional fallback**: Cloudflare blocks Databricks serverless IPs (HTTP 403), so this source is non-critical |
 
 None of them needs authentication. Variables are configured in [`config/variables.yml`](config/variables.yml).
 
@@ -112,10 +112,12 @@ watermarks never move backwards.
 | silver | `silver_ipc` | series_key, obs_date (month) | `ipc_index`; drops ≤ 0 and non-first-of-month dates |
 | gold | `fx_daily` | date, currency_code | ARS per unit + d/d change |
 | gold | `bcra_variables_daily` | date, variable_key | long format + description/unit + d/d change |
-| gold | `macro_monthly` | month | USD avg & end-of-month, IPC, inflation m/m & y/y, FX change m/m, real FX index (first month = 100) |
+| gold | `macro_monthly` | month | USD avg & end-of-month, inflation m/m & y/y (+ `inflation_source`: bcra/ipc), chained `price_index`, optional `ipc_index`, FX change m/m, real FX index (first month = 100) |
 
-`real_fx_index = 100 × (USD_avg / IPC)ₜ / (USD_avg / IPC)₀`, so a rising index means the
-peso depreciated in real terms (the dollar got more expensive than inflation).
+`price_index` chains monthly inflation (`∏(1 + inflation_mom)`, first month = 100), so it
+does not depend on datos.gob.ar. `real_fx_index = 100 × (USD_avg / price_index)ₜ / (USD_avg /
+price_index)₀`: a rising index means the peso depreciated in real terms. It is a simplified
+index (no foreign inflation). `bcra_variables_daily` holds daily variables only.
 
 ## Design decisions (short)
 
@@ -128,7 +130,11 @@ peso depreciated in real terms (the dollar got more expensive than inflation).
   question rather than magic numbers.
 - **Strict TLS**: certifi plus an optional bundled intermediate, never `verify=False`.
 - **Partial failure tolerant**: each series is ingested and logged independently; the
-  pipeline task runs with `run_if: ALL_DONE`, while the job still shows as failed.
+  pipeline task runs with `run_if: ALL_DONE`. Sources are flagged `critical` in config: a
+  failed non-critical source (datos.gob.ar) is logged as `FAILED` in `ops_run_log` but does
+  not fail the task, so the job doesn't retry every source for it.
+- **Fail fast on 4xx**: HTTP retries only on 5xx and timeouts; a 403 (e.g. a Cloudflare
+  challenge) is not retried, and the client never pretends to be a browser.
 
 Full list in [DECISIONS.md](DECISIONS.md).
 
@@ -138,8 +144,8 @@ Full list in [DECISIONS.md](DECISIONS.md).
   serverless *environment* with the project wheel as a dependency.
 - Limited compute quotas and concurrency, and a single small SQL warehouse
   ("Serverless Starter Warehouse", used by the dashboard).
-- Outbound internet from serverless may be restricted; the public BCRA/datos.gob.ar APIs are
-  reachable at the time of writing.
+- Outbound internet from serverless may be restricted. BCRA APIs are reachable; datos.gob.ar
+  answers HTTP 403 (Cloudflare challenge) to serverless IPs, hence inflation comes from BCRA.
 - No service principals with OAuth M2M for CI in some setups: CI uses a PAT
   (`DATABRICKS_TOKEN`); prefer OIDC/M2M on a paid workspace.
 - Not for production SLAs: daily cadence, best-effort.
