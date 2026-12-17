@@ -1,4 +1,5 @@
--- Gold: BCRA monetary variables in long format (reserves, monetary base, policy rate, A3500).
+-- Gold: BCRA daily monetary variables in long format (reserves, monetary base, policy rate, A3500).
+-- Monthly series (inflation_mom / inflation_yoy) are excluded: they feed macro_monthly.
 CREATE OR REFRESH MATERIALIZED VIEW bcra_variables_daily (
   date DATE,
   variable_key STRING COMMENT 'Config key from config/variables.yml',
@@ -20,4 +21,5 @@ SELECT
   v.value / NULLIF(LAG(v.value) OVER (PARTITION BY v.variable_key ORDER BY v.obs_date), 0) - 1
     AS pct_change_d
 FROM silver_bcra_variables v
-LEFT JOIN silver_bcra_variable_catalog cat ON cat.variable_id = v.variable_id;
+LEFT JOIN silver_bcra_variable_catalog cat ON cat.variable_id = v.variable_id
+WHERE v.variable_key NOT IN ('inflation_mom', 'inflation_yoy');
